@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Agent Performance Dashboard</title>
+<style>
+  :root{
+    --bg:#0B1220;
+    --panel:#111B2E;
+    --panel-2:#16213A;
+    --line:#233252;
+    --ink:#E7ECF7;
+    --sub:#8C9BBE;
+    --teal:#2DD4BF;
+    --amber:#F5A524;
+    --violet:#A78BFA;
+    --danger:#F4694E;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1200px 600px at 85% -10%, rgba(45,212,191,0.08), transparent 60%),
+      radial-gradient(1000px 500px at -10% 110%, rgba(167,139,250,0.08), transparent 60%),
+      var(--bg);
+    color:var(--ink);
+    font-family: "Segoe UI", Inter, -apple-system, sans-serif;
+    padding:32px;
+  }
+  .display{ font-family: "Georgia", "Iowan Old Style", serif; }
+
+  header{
+    display:flex; justify-content:space-between; align-items:flex-end;
+    margin-bottom:28px; flex-wrap:wrap; gap:16px;
+  }
+  .eyebrow{
+    text-transform:uppercase; letter-spacing:.14em; font-size:11px;
+    color:var(--teal); font-weight:600; margin-bottom:6px;
+  }
+  h1{ margin:0; font-size:30px; font-weight:600; letter-spacing:-0.01em;}
+  .sub{ color:var(--sub); font-size:13px; margin-top:6px; max-width:520px;}
+
+  .kpis{
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+    gap:14px; margin-bottom:28px;
+  }
+  .kpi{
+    background:linear-gradient(180deg, var(--panel-2), var(--panel));
+    border:1px solid var(--line); border-radius:12px; padding:16px 18px;
+  }
+  .kpi .label{ color:var(--sub); font-size:11px; text-transform:uppercase; letter-spacing:.08em;}
+  .kpi .value{ font-size:26px; font-weight:700; margin-top:6px;}
+  .kpi .value.teal{ color:var(--teal);}
+  .kpi .value.amber{ color:var(--amber);}
+  .kpi .value.violet{ color:var(--violet);}
+  .kpi .note{ font-size:11px; color:var(--sub); margin-top:4px;}
+
+  .grid{ display:grid; grid-template-columns:1.3fr 1fr; gap:20px; margin-bottom:24px;}
+  @media(max-width:980px){ .grid{ grid-template-columns:1fr; } }
+
+  .card{
+    background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    padding:20px 22px;
+  }
+  .card h2{ margin:0 0 4px 0; font-size:15px; font-weight:600;}
+  .card .cap{ color:var(--sub); font-size:12px; margin-bottom:14px;}
+
+  .funnel-row{ display:flex; align-items:center; gap:12px; margin-bottom:14px;}
+  .funnel-name{ width:150px; font-size:13px; color:var(--ink); flex-shrink:0;}
+  .funnel-track{ flex:1; height:22px; background:var(--panel-2); border-radius:6px; overflow:hidden; display:flex; border:1px solid var(--line);}
+  .funnel-viewed{ background:rgba(140,155,190,0.25); height:100%; display:flex; align-items:center;}
+  .funnel-sold{ background:linear-gradient(90deg, var(--teal), #1FAF9C); height:100%; display:flex; align-items:center; justify-content:flex-end; padding-right:8px;}
+  .funnel-sold span{ font-size:11px; font-weight:700; color:#0B1220;}
+  .funnel-conv{ width:52px; text-align:right; font-size:13px; font-weight:700; color:var(--teal); flex-shrink:0;}
+
+  table{ width:100%; border-collapse:collapse; font-size:13px;}
+  th{
+    text-align:left; color:var(--sub); font-weight:600; text-transform:uppercase;
+    font-size:10px; letter-spacing:.06em; padding:8px 10px; border-bottom:1px solid var(--line);
+    cursor:pointer; user-select:none; white-space:nowrap;
+  }
+  th:hover{ color:var(--ink); }
+  th.active{ color:var(--teal); }
+  td{ padding:9px 10px; border-bottom:1px solid var(--line); }
+  tbody tr:hover{ background:var(--panel-2); }
+  .rank{ width:20px; color:var(--sub); font-weight:700;}
+  .mix-bar{ display:flex; height:8px; border-radius:4px; overflow:hidden; width:90px; background:var(--panel-2);}
+  .mix-e{ background:var(--teal); }
+  .mix-g{ background:var(--amber); }
+  .badge{ padding:2px 8px; border-radius:20px; font-size:11px; font-weight:700;}
+  .badge.high{ background:rgba(45,212,191,0.15); color:var(--teal); }
+  .badge.mid{ background:rgba(167,139,250,0.15); color:var(--violet); }
+  .badge.low{ background:rgba(244,105,78,0.15); color:var(--danger); }
+
+  .legend{ display:flex; gap:16px; font-size:11px; color:var(--sub); margin-top:12px;}
+  .legend span{ display:inline-flex; align-items:center; gap:6px;}
+  .dot{ width:8px; height:8px; border-radius:50%; display:inline-block;}
+
+  footer{ margin-top:20px; color:var(--sub); font-size:11px; text-align:center;}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="eyebrow">Sales Operations · Weekly Snapshot</div>
+    <h1 class="display">Agent Conversion Dashboard</h1>
+    <div class="sub">Leads viewed vs. leads sold across the team, with product mix (Electric / Gas) and overall conversion rate.</div>
+  </div>
+</header>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="grid">
+  <div class="card">
+    <h2>Lead-to-Sale Funnel by Agent</h2>
+    <div class="cap">Grey = leads viewed, teal fill = leads sold. Sorted by conversion %.</div>
+    <div id="funnels"></div>
+    <div class="legend">
+      <span><i class="dot" style="background:rgba(140,155,190,0.5)"></i>Leads viewed</span>
+      <span><i class="dot" style="background:var(--teal)"></i>Leads sold</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Product Mix — Electric vs Gas</h2>
+    <div class="cap">Share of services sold, per agent.</div>
+    <canvas id="mixChart" height="220"></canvas>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Full Leaderboard</h2>
+  <div class="cap">Click a column header to sort.</div>
+  <table id="leadTable">
+    <thead>
+      <tr>
+        <th class="rank"></th>
+        <th data-key="name">Agent</th>
+        <th data-key="viewed">Leads Viewed</th>
+        <th data-key="electric">Electric Sold</th>
+        <th data-key="gas">Gas Sold</th>
+        <th data-key="fuel">Fuel Sold (E+G)</th>
+        <th data-key="total">Total Services</th>
+        <th data-key="sold">Leads Sold</th>
+        <th data-key="mix">Mix</th>
+        <th data-key="conv" class="active">Conv %</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</div>
+
+<footer>Overall Conv % = Leads Sold ÷ Leads Viewed. Total Services Sold = Fuel Sold (E+G) + HI Sold.</footer>
+
+<script>
+const data = [
+  {name:"Surojit Dey", viewed:277, electric:213, gas:85, fuel:298, hi:0, total:298, sold:236},
+  {name:"Surajit Paul", viewed:290, electric:220, gas:70, fuel:290, hi:0, total:290, sold:233},
+  {name:"Ratnadeep Nandi", viewed:242, electric:176, gas:64, fuel:240, hi:0, total:240, sold:197},
+  {name:"Victor Albert Samuel", viewed:215, electric:177, gas:58, fuel:235, hi:0, total:235, sold:182},
+  {name:"Mayukh ghosh", viewed:217, electric:160, gas:69, fuel:229, hi:0, total:229, sold:177},
+  {name:"Ashok Das", viewed:229, electric:164, gas:62, fuel:226, hi:0, total:226, sold:175},
+  {name:"Prasanto Das", viewed:222, electric:150, gas:62, fuel:212, hi:0, total:212, sold:170},
+  {name:"Abhishek Gupta", viewed:150, electric:107, gas:37, fuel:144, hi:0, total:144, sold:114},
+];
+data.forEach(d => d.conv = (d.sold / d.viewed) * 100);
+
+// KPIs
+const totalViewed = data.reduce((s,d)=>s+d.viewed,0);
+const totalSold = data.reduce((s,d)=>s+d.sold,0);
+const avgConv = totalSold/totalViewed*100;
+const topAgent = [...data].sort((a,b)=>b.conv-a.conv)[0];
+const kpis = [
+  {label:"Total Leads Viewed", value: totalViewed.toLocaleString(), cls:""},
+  {label:"Total Leads Sold", value: totalSold.toLocaleString(), cls:"teal"},
+  {label:"Team Conv %", value: avgConv.toFixed(1)+"%", cls:"violet"},
+  {label:"Top Performer", value: topAgent.name, cls:"amber", note: topAgent.conv.toFixed(1)+"% conversion"},
+];
+document.getElementById('kpis').innerHTML = kpis.map(k => `
+  <div class="kpi">
+    <div class="label">${k.label}</div>
+    <div class="value ${k.cls}">${k.value}</div>
+    ${k.note ? `<div class="note">${k.note}</div>` : ''}
+  </div>
+`).join('');
+
+// Funnels
+function renderFunnels(rows){
+  const maxViewed = Math.max(...data.map(d=>d.viewed));
+  document.getElementById('funnels').innerHTML = rows.map(d => `
+    <div class="funnel-row">
+      <div class="funnel-name">${d.name}</div>
+      <div class="funnel-track" style="width:${(d.viewed/maxViewed*100).toFixed(0)}%">
+        <div class="funnel-viewed" style="width:100%">
+          <div class="funnel-sold" style="width:${(d.sold/d.viewed*100).toFixed(0)}%">
+            <span>${d.sold}</span>
+          </div>
+        </div>
+      </div>
+      <div class="funnel-conv">${d.conv.toFixed(1)}%</div>
+    </div>
+  `).join('');
+}
+renderFunnels([...data].sort((a,b)=>b.conv-a.conv));
+
+// Mix chart (defensive: if the Chart.js CDN is blocked/offline, skip the chart
+// instead of throwing and leaving the rest of the page blank)
+function renderMixChart(){
+  if (typeof Chart === 'undefined'){
+    const canvas = document.getElementById('mixChart');
+    canvas.replaceWith(Object.assign(document.createElement('div'), {
+      style: 'color:#8C9BBE;font-size:12px;padding:20px;text-align:center;border:1px dashed #233252;border-radius:8px;',
+      textContent: 'Chart library failed to load (no internet access). Table and funnel views above still work.'
+    }));
+    return;
+  }
+  new Chart(document.getElementById('mixChart'), {
+    type:'bar',
+    data:{
+      labels: data.map(d=>d.name.split(' ')[0]),
+      datasets:[
+        {label:'Electric', data:data.map(d=>d.electric), backgroundColor:'#2DD4BF', stack:'s'},
+        {label:'Gas', data:data.map(d=>d.gas), backgroundColor:'#F5A524', stack:'s'},
+      ]
+    },
+    options:{
+      responsive:true,
+      plugins:{ legend:{ labels:{ color:'#E7ECF7', font:{size:11} } } },
+      scales:{
+        x:{ stacked:true, ticks:{ color:'#8C9BBE', font:{size:10} }, grid:{ display:false } },
+        y:{ stacked:true, ticks:{ color:'#8C9BBE' }, grid:{ color:'#233252' } }
+      }
+    }
+  });
+}
+
+// Table
+let sortKey = 'conv', sortDir = -1;
+function badgeFor(conv){
+  if(conv >= 82) return '<span class="badge high">High</span>';
+  if(conv >= 78) return '<span class="badge mid">Mid</span>';
+  return '<span class="badge low">Low</span>';
+}
+function renderTable(){
+  const rows = [...data].sort((a,b)=> (a[sortKey]-b[sortKey])*sortDir);
+  document.getElementById('tbody').innerHTML = rows.map((d,i)=>`
+    <tr>
+      <td class="rank">${i+1}</td>
+      <td>${d.name}</td>
+      <td>${d.viewed}</td>
+      <td>${d.electric}</td>
+      <td>${d.gas}</td>
+      <td>${d.fuel}</td>
+      <td>${d.total}</td>
+      <td>${d.sold}</td>
+      <td><div class="mix-bar"><div class="mix-e" style="width:${(d.electric/(d.electric+d.gas)*100).toFixed(0)}%"></div><div class="mix-g" style="width:${(d.gas/(d.electric+d.gas)*100).toFixed(0)}%"></div></div></td>
+      <td>${d.conv.toFixed(1)}% ${badgeFor(d.conv)}</td>
+    </tr>
+  `).join('');
+}
+renderTable();
+
+// Fallback: if the CDN request hangs (no onload/onerror fired) rather than
+// failing cleanly, still show the chart placeholder after a short wait.
+setTimeout(() => { if (typeof Chart === 'undefined') renderMixChart(); }, 4000);
+
+document.querySelectorAll('th[data-key]').forEach(th=>{
+  th.addEventListener('click', ()=>{
+    const key = th.dataset.key;
+    if(key === sortKey){ sortDir *= -1; } else { sortKey = key; sortDir = -1; }
+    document.querySelectorAll('th').forEach(h=>h.classList.remove('active'));
+    th.classList.add('active');
+    renderTable();
+    renderFunnels([...data].sort((a,b)=>(a[sortKey]-b[sortKey])*sortDir));
+  });
+});
+</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"
+        onload="renderMixChart()"
+        onerror="renderMixChart()"></script>
+</body>
+</html>
